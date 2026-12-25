@@ -12,12 +12,18 @@ keeps its own (a word-timed run can cut the segments differently)."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import time
 from pathlib import Path
 
 from . import text
+
+try:
+    from marvin_worker.jobs import phase
+except ImportError:  # a marvin-worker older than `phase`: the worker keeps announcing itself, it just does not say what it is waiting on
+    phase = lambda _text: contextlib.nullcontext()  # noqa: E731
 
 MODEL = os.environ.get("WHISPER_MODEL", "small")
 """tiny, base, small, medium or large-v3: bigger is more exact and slower. `small` is about 4x real time on 10 CPU cores."""
@@ -27,12 +33,19 @@ WORDS_ON_RECORDING = 5000  # above this the Recording's `words` stays empty and 
 _models: dict[str, object] = {}
 
 
+def model_cached(name: str) -> bool:
+    """Whether the Hugging Face cache (`HF_HOME`, the /models volume) already holds this size of the model: false the first time, when it is fetched."""
+    return any(Path(os.environ.get("HF_HOME", "/models")).glob(f"hub/models--Systran--faster-whisper-{name}/snapshots/*/model.bin"))
+
+
 def load_model(name: str):
-    """The model, read once and kept (CPU, int8: no GPU needed)."""
+    """The model, read once and kept (CPU, int8: no GPU needed). The first run on a machine downloads it (a few hundred MB), inside the job:
+    the worker says so (`busy: downloading model`) while it does, so a long download is not taken for a worker that has gone."""
     if name not in _models:
         from faster_whisper import WhisperModel
 
-        _models[name] = WhisperModel(name, device="cpu", compute_type="int8", cpu_threads=THREADS)
+        with phase("loading model" if model_cached(name) or "/" in name else "downloading model"):  # a repo id or a folder is not looked for in the cache
+            _models[name] = WhisperModel(name, device="cpu", compute_type="int8", cpu_threads=THREADS)
     return _models[name]
 
 

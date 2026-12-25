@@ -71,7 +71,7 @@ def test_the_kind_is_registered_under_the_media_prefix_and_takes_a_file_or_a_rec
     contract = META["media-transcribe"]
     assert contract["inputs"]["asset"]["accepts"] == ["audio/*", "video/*"] and contract["inputs"]["recording"]["type"] == "string"
     assert {k for k, v in contract["inputs"].items() if not v["required"]} == {"asset", "recording", "language", "hotwords", "model", "force", "entry", "field", "ref_field"}
-    assert contract["needs"] == ["faster-whisper"] and contract["produces"] == ["text/plain", "application/json"]
+    assert contract["needs"] == ["python:faster_whisper"] and contract["produces"] == ["text/plain", "application/json"]
     assert all(kind.startswith("media-") for kind, fn in HANDLERS.items() if fn.__module__ == "mediajobs.jobs")
 
 
@@ -366,9 +366,38 @@ def test_empty_hotwords_and_language_reach_the_model_as_none(tmp_path):
 def test_the_image_has_the_transcriber_and_the_container_offers_it_with_the_model_on_a_volume():
     dockerfile = (ROOT / "docker" / "Dockerfile").read_text(encoding="utf-8")
     assert 'faster-whisper==1.2.1 "av>=14,<17"' in dockerfile and "HF_HOME=/models" in dockerfile and "WHISPER_MODEL=small" in dockerfile
+    tools, _, media = dockerfile.partition("AS media")
+    assert "AS tools" in tools and "ffmpeg" in tools and "faster-whisper" in tools and "COPY mediajobs" in media  # the tools in one stage, the kinds in the next
     compose = (ROOT / "docker" / "compose.yml").read_text(encoding="utf-8")
     assert "WORKER_KINDS: media-describe,media-transcribe" in compose and "transcribe-models:/models" in compose
     assert "container_name: ${MEDIA_WORKSPACE}-media" in compose  # the same one container as m1: lowburnstudio-media
+
+
+def test_the_first_load_of_a_model_says_it_is_downloading_and_a_cached_one_says_it_is_loading(monkeypatch, tmp_path):
+    """The download happens inside the job and can take minutes: while it does the worker's heartbeat says so (marvin_worker.jobs.phase)."""
+    import sys
+
+    from marvin_worker import jobs as worker_jobs
+
+    said = []
+
+    class Whisper:
+        def __init__(self, name, **kw):
+            said.append((name, worker_jobs.current_phase()))
+
+    monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=Whisper))
+    monkeypatch.setenv("HF_HOME", str(tmp_path))
+    monkeypatch.setattr(transcribe, "_models", {})
+    assert not transcribe.model_cached("tiny")
+    transcribe.load_model("tiny")
+    snapshot = tmp_path / "hub" / "models--Systran--faster-whisper-base" / "snapshots" / "abc"
+    snapshot.mkdir(parents=True)
+    (snapshot / "model.bin").write_bytes(b"x")
+    transcribe.load_model("base")
+    transcribe.load_model("org/own-model")  # a repo id or a folder is not looked for in the cache
+    transcribe.load_model("tiny")  # kept: not loaded twice
+    assert said == [("tiny", "downloading model"), ("base", "loading model"), ("org/own-model", "loading model")]
+    assert worker_jobs.current_phase() == ""
 
 
 # ── the real model ───────────────────────────────────────────────────────────

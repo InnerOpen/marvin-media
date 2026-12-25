@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Build the Media worker image, tagged with the package version it goes with (docs/media.marvin-package.json: version 1 -> m1).
 # The generic base is built first from ../MarvinWorker (a checkout of InnerOpen/marvin-worker next to this one), as Studio's build does;
-# MEDIA_SKIP_BASE=1 uses the marvin-worker-base already on this machine instead. To try an image without touching the shared names:
-# MEDIA_BASE_IMAGE=marvin-worker-base:next builds on that base, and MEDIA_TAG=next tags marvin-media-worker:next only (not mN, not latest).
+# MEDIA_SKIP_BASE=1 uses the marvin-worker-base already on this machine instead. To try an image without touching the shared names,
+# MEDIA_BASE_IMAGE=marvin-worker-base:next builds on that base and MEDIA_TAG=next tags marvin-media-worker:next only (not mN, not latest);
+# either one also means no base is built from ../MarvinWorker (which would retag marvin-worker-base).
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 version="m$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['version'])" "$here/docs/media.marvin-package.json")"
-if [ "${MEDIA_SKIP_BASE:-}" != "1" ]; then
+if [ "${MEDIA_SKIP_BASE:-}" != "1" ] && [ -z "${MEDIA_TAG:-}" ] && [ -z "${MEDIA_BASE_IMAGE:-}" ]; then
   docker build -q -f "$here/../MarvinWorker/docker/Dockerfile" -t marvin-worker-base "$here/../MarvinWorker" >/dev/null
 fi
 revision="$(git -C "$here" rev-parse --short HEAD)$(git -C "$here" diff --quiet HEAD -- . 2>/dev/null || echo -dirty)"

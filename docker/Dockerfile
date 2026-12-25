@@ -2,19 +2,25 @@
 # kinds the Media package (docs/media.marvin-package.json) hands to a worker: media-describe (m1), media-transcribe (m2, faster-whisper on
 # the CPU), media-link and media-backfill (m3). The image is tagged with the package version it goes with (m1, m2...). Build with docker/build.sh (the build context is the repository root).
 #
-# The chain (design §6): marvin-worker-base -> marvin-media-worker:mN -> (from P6) screenplay-studio-worker:vNNN, which builds FROM this one.
+# The chain (design §6): marvin-worker-base -> marvin-media-worker:mN -> screenplay-studio-worker:vNNN and marvin-voice-worker, which build FROM this one.
 # BASE names the base image, so a check can build against a base of its own without retagging the shared `marvin-worker-base`.
 ARG BASE=marvin-worker-base
-FROM ${BASE}
 
+# The tools stage: everything the Media kinds (and any image built on them, such as Screenplay Studio's and the local voice worker's) run
+# with, and none of their code: ffmpeg and ffprobe, faster-whisper and av. They live here, once. `docker build --target tools` builds just
+# this, for a purpose image that wants the tools and not the Media kinds; the image below adds the kinds to it.
+FROM ${BASE} AS tools
 USER root
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 # faster-whisper + av: media-transcribe, pinned as Screenplay Studio's image pins them (`av` because faster-whisper 1.2.1 breaks on a newer one).
+# The model they read is kept in /models (HF_HOME), which the base image makes: mount a volume there (docker/compose.yml mounts transcribe-models).
 RUN pip install --no-cache-dir faster-whisper==1.2.1 "av>=14,<17"
-# /models keeps the transcription model across restarts and images (mount a volume: docker/compose.yml mounts transcribe-models).
-RUN mkdir /models && chown 1001 /models
+USER 1001
+
+FROM tools AS media
+USER root
 COPY mediajobs ./mediajobs
 
 ARG MEDIA_VERSION=dev

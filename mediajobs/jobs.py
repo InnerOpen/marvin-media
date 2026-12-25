@@ -419,7 +419,7 @@ def keep_transcript(ctx: Context, rec: dict, fields: dict, title: str) -> str:
         "ref_field": {"type": "string", "required": False, "description": "with entry: its field naming the Recording (recording by default)"},
     },
     produces=["text/plain", "application/json"],
-    needs=["faster-whisper"],
+    needs=["python:faster_whisper"],
 )
 def media_transcribe(job: dict, ctx: Context) -> dict:
     """A Recording's file → what is said in it, on the Recording (language, text, words, status) and as files on its Transcript; with an

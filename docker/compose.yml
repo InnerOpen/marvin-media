@@ -10,8 +10,9 @@
 # One container offers every kind, media-describe, media-transcribe, media-link and media-backfill, and runs ONE job at a time: a transcription
 # (minutes of CPU for a long file) or a backfill batch holds the describes queued behind it until it ends. A backfill that transcribes does it
 # inside its own job, so the container that runs media-backfill needs faster-whisper too (this image has it). MEDIA_WHISPER_THREADS caps the cores a transcription takes (default 4; 0 is all).
-# The model is downloaded once into the volume transcribe-models, the one Screenplay Studio's transcriber uses: on a machine without Studio,
-# make it first with `docker volume create transcribe-models`.
+# The model is downloaded once into the volume transcribe-models, the one Screenplay Studio's transcriber and the local voice worker use too (one
+# /models for every worker image; its folders are owned by uid 1001, which every image runs as): on a machine without Studio, make it first with
+# `docker volume create transcribe-models`. While it downloads, the worker's heartbeat says `busy: downloading model`.
 name: media-${MEDIA_WORKSPACE:?set MEDIA_WORKSPACE to the workspace this worker serves, e.g. mash-burn-co}
 
 services:

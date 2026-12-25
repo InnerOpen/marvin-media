@@ -257,11 +257,15 @@ to the end before it polls again), so a transcription never shares the container
 faster-whisper's `small` model on the CPU (int8) takes minutes for a long recording; `MEDIA_WHISPER_THREADS` caps the cores it uses
 (default 4, `0` for all) and `MEDIA_WHISPER_MODEL` picks another model (`tiny`, `base`, `small`, `medium`, `large-v3`). The model is
 downloaded once, on the first transcription, into the `transcribe-models` volume (`HF_HOME=/models`), shared with Screenplay Studio's
-transcriber on the same machine. The 1800 s limit keeps one job from holding the worker for long. A backfill with `transcribe` hears
+transcriber on the same machine, and by the local voice worker, whose model sits in the same `/models` (every image built on the base uses it; see
+`docker/compose.yml`). While the model downloads, the worker's heartbeat says `busy: downloading model`. The 1800 s limit keeps one job from holding the worker for long. A backfill with `transcribe` hears
 each file inside its own job, one after another: that is why the owner runs it in small batches.
 
 The token: `marvin user tokens create --name media-worker --pin <workspace>`. It lives only in that env file (mode 600), never in the repository.
 Pushing a tag `mN` that matches the package version publishes the image to `ghcr.io/inneropen/marvin-media-worker` (`.github/workflows/publish-image.yml`).
+
+The Dockerfile has two stages. `tools` is ffmpeg, ffprobe, faster-whisper and av and nothing of ours (`docker build --target tools`), so every image that
+needs them builds on this one and none installs them again; the last stage adds `mediajobs` to it. The base image under it has no Node.
 
 ## Shared with Screenplay Studio
 

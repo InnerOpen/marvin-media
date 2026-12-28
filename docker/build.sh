@@ -21,4 +21,8 @@ docker run --rm --entrypoint python "marvin-media-worker:$shown" -c "from marvin
   echo "marvin-media-worker:$shown is built on a marvin-worker without create_entry or the upload stamp: check out main in ../MarvinWorker (git -C ../MarvinWorker switch main && git -C ../MarvinWorker pull) and build again" >&2
   exit 1
 }
-echo "built marvin-media-worker:$shown at $revision$([ -n "${MEDIA_TAG:-}" ] || echo " (also :latest)")"
+# The ffmpeg-only image (no faster-whisper, no Media kinds) that the terminal worker is built on: the same layers, so this is a tag, not a build.
+ffmpeg_tags=(-t "marvin-media-ffmpeg:$version" -t marvin-media-ffmpeg:latest)
+if [ -n "${MEDIA_TAG:-}" ]; then ffmpeg_tags=(-t "marvin-media-ffmpeg:$MEDIA_TAG"); fi
+docker build -q -f "$here/docker/Dockerfile" --target ffmpeg --build-arg BASE="${MEDIA_BASE_IMAGE:-marvin-worker-base}" "${ffmpeg_tags[@]}" "$here" >/dev/null
+echo "built marvin-media-worker:$shown at $revision$([ -n "${MEDIA_TAG:-}" ] || echo " (also :latest)"), and marvin-media-ffmpeg:$shown (ffmpeg only)"

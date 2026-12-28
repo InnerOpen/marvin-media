@@ -11,8 +11,14 @@ ARG BASE=marvin-worker-base
 # this, for a purpose image that wants the tools and not the Media kinds; the image below adds the kinds to it.
 FROM ${BASE} AS tools
 USER root
+# ffmpeg's package depends on Mesa's software GL stack (LLVM, Gallium, Z3: about 195 MB) for filters that draw on a GPU. Nothing here runs
+# them: `ldd` on ffmpeg and ffprobe links none of the three, and the filters the renders use (subtitles, drawtext, overlay, xfade, amix,
+# afade) do not load them. They go in the same layer as the install, so they never reach the image. A Debian release that renames one of
+# them fails this step (dpkg --remove) instead of quietly keeping the weight.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg \
+    && dpkg --remove --force-depends libllvm19 mesa-libgallium libz3-4 \
+    && ffmpeg -hide_banner -version >/dev/null && ffprobe -hide_banner -version >/dev/null \
     && rm -rf /var/lib/apt/lists/*
 # faster-whisper + av: media-transcribe, pinned as Screenplay Studio's image pins them (`av` because faster-whisper 1.2.1 breaks on a newer one).
 # The model they read is kept in /models (HF_HOME), which the base image makes: mount a volume there (docker/compose.yml mounts transcribe-models).
